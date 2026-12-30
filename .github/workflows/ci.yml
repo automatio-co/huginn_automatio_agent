@@ -1,0 +1,40 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { database: postgresql, port: 5432, user: huginn }
+          - { database: mysql2, port: 3306, user: root }
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: huginn, POSTGRES_PASSWORD: huginn, POSTGRES_DB: huginn_test }
+        ports: ["5432:5432"]
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=5
+      mysql:
+        image: mysql:8.0
+        env: { MYSQL_ROOT_PASSWORD: huginn, MYSQL_DATABASE: huginn_test }
+        ports: ["3306:3306"]
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=10s --health-timeout=5s --health-retries=5
+    env:
+      DATABASE_ADAPTER: ${{ matrix.database }}
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: ${{ matrix.port }}
+      DATABASE_USERNAME: ${{ matrix.user }}
+      DATABASE_PASSWORD: huginn
+      DATABASE_NAME: huginn_test
+      APP_SECRET_TOKEN: only-for-tests-0123456789012345678901234567890123456789012345678901234567890123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.4", bundler-cache: true }
+      - run: bundle exec rake
+      - run: gem build huginn_automatio_agent.gemspec
