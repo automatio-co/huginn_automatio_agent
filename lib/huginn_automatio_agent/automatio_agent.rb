@@ -137,7 +137,7 @@ module Agents
         'event_id' => event&.id, 'payload' => boolify(interpolated['merge']) && event ? event.payload : nil
       }
     rescue Refused => e
-      error("#{operation}: #{e.message}", inbound_event: event)
+      report("#{operation}: #{e.message}", event)
     end
 
     def request_body(operation, key)
@@ -177,7 +177,7 @@ module Agents
       rescue TryAgain => e
         keep_for_later?(request, e)
       rescue Refused => e
-        error("#{request['operation']}: #{e.message}", inbound_event: source_event(request))
+        report("#{request['operation']}: #{e.message}", source_event(request))
         false
       end
     end
@@ -188,8 +188,8 @@ module Agents
         log("#{request['operation']}: #{reason.message}. It is sent again on the next run.")
         true
       else
-        error("#{request['operation']}: #{reason.message}. Given up after #{MAX_ATTEMPTS} attempts.",
-              inbound_event: source_event(request))
+        report("#{request['operation']}: #{reason.message}. Given up after #{MAX_ATTEMPTS} attempts.",
+               source_event(request))
         false
       end
     end
@@ -228,7 +228,7 @@ module Agents
         log("Task #{task['job_id']}: #{e.message}. The next run looks again.")
         false
       rescue Refused => e
-        error("Task #{task['job_id']}: #{e.message}", inbound_event: source_event(task))
+        report("Task #{task['job_id']}: #{e.message}", source_event(task))
         true
       end
     end
@@ -239,6 +239,15 @@ module Agents
 
     def source_event(item)
       item['event_id'] && Event.find_by(id: item['event_id'])
+    end
+
+    # Huginn links a log line to the event that is current.
+    def report(message, event)
+      before = current_event
+      self.current_event = event
+      error(message)
+    ensure
+      self.current_event = before
     end
 
     def api(method, path, body = nil)
